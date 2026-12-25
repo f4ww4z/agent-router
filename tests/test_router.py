@@ -83,7 +83,7 @@ class TestClaudeEnforce(ClaudeHome):
     def test_roster(self):
         out = run("agent-roster.py", {"hook_event_name": "SessionStart"}, home=self.home)
         ctx = out["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("debugger (model: opus, effort: medium)", ctx)
+        self.assertIn("debugger (model: opus, effort: high)", ctx)
         self.assertIn("6 agents", ctx)
 
 
@@ -126,6 +126,20 @@ class TestBuild(unittest.TestCase):
                 with open(os.path.join(ROOT, d, name)) as f:
                     fm = parse_frontmatter(f.read())
                 self.assertTrue(fm.get("name") and fm.get("model") and fm.get("description"), name)
+
+    def test_agents_are_web_first(self):
+        import tomllib
+        with open(os.path.join(ROOT, "agents.toml"), "rb") as f:
+            preamble = tomllib.load(f)["preamble"]
+        for d, web_tools in (("agents", ("search_web", "read_url_content")),
+                             (os.path.join("claude", "agents"), ("WebSearch", "WebFetch"))):
+            for name in os.listdir(os.path.join(ROOT, d)):
+                text = slurp(os.path.join(ROOT, d, name))
+                self.assertIn(preamble, text, name)
+                front = text.split("---")[1]
+                if "\ntools:" in front:
+                    for tool in web_tools:
+                        self.assertIn(tool, front, f"{d}/{name}")
 
 
 class TestInstall(ClaudeHome):

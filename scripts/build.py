@@ -19,10 +19,14 @@ README_START, README_END = "<!-- roster:start -->", "<!-- roster:end -->"
 def load():
     with open(os.path.join(ROOT, "agents.toml"), "rb") as f:
         data = tomllib.load(f)
+    preamble = data.pop("preamble", None)
+    if not preamble:
+        sys.exit("agents.toml: missing top-level 'preamble'")
     for key, a in data.items():
         for field in ("when", "description", "prompt", "access", "agy", "claude"):
             if field not in a:
                 sys.exit(f"agents.toml: [{key}] is missing '{field}'")
+        a["prompt"] = f"{preamble}\n\n{a['prompt']}"
     return data
 
 
