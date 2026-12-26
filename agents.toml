@@ -77,7 +77,7 @@ access = "Full read/write"
   inheritCustomizations = true
   [debugger.claude]
   model = "opus"
-  effort = "high"
+  effort = "medium"
   maxTurns = 80
 
 [architect]

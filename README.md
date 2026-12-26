@@ -13,7 +13,7 @@ Defines **6 specialized subagents**—each pinned to its own model tier and tool
 | `test-runner` | Tests, typecheck, lint runs | `flash` (Gemini 3.8 Flash) | `haiku` / `low` | Read + shell + web search |
 | `implementer` | Clearly specified implementation | `inherit` (session model) | `sonnet` / `medium` | Full read/write |
 | `reviewer` | Before opening a PR (review against SPEC.md) | `inherit` (session model) | `sonnet` / `high` | Read-only + web search |
-| `debugger` | Non-obvious bugs | `pro` (Gemini 4 Argon) | `opus` / `high` | Full read/write |
+| `debugger` | Non-obvious bugs | `pro` (Gemini 4 Argon) | `opus` / `medium` | Full read/write |
 | `architect` | Design / trade-off questions | `pro` (Gemini 4 Argon) | `opus` / `high` | Read + web search |
 <!-- roster:end -->
 

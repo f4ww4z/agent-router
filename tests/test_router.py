@@ -83,7 +83,7 @@ class TestClaudeEnforce(ClaudeHome):
     def test_roster(self):
         out = run("agent-roster.py", {"hook_event_name": "SessionStart"}, home=self.home)
         ctx = out["hookSpecificOutput"]["additionalContext"]
-        self.assertIn("debugger (model: opus, effort: high)", ctx)
+        self.assertIn("debugger (model: opus, effort: medium)", ctx)
         self.assertIn("6 agents", ctx)
 
 
