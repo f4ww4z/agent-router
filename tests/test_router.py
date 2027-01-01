@@ -20,7 +20,7 @@ def slurp(path):
 
 
 def run(script, payload, platform=None, home=None, extra_env=None):
-    env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
+    env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_PROJECT_DIR", "CLAUDE_CONFIG_DIR")}
     if home:
         env["HOME"] = home
     env.update(extra_env or {})
@@ -79,6 +79,13 @@ class TestClaudeEnforce(ClaudeHome):
         shutil.rmtree(os.path.join(self.home, ".claude", "agents"))
         self.assertEqual(self.enforce("general-purpose", platform="claude"), {})
         self.assertEqual(run("enforce-agent.py", "not json", "claude", self.home), {})
+
+    def test_config_dir_env(self):
+        other = os.path.join(self.home, ".claude-work")
+        os.rename(os.path.join(self.home, ".claude"), other)
+        self.assertEqual(self.enforce("general-purpose", platform="claude"), {})  # no agents in ~/.claude
+        out = self.enforce("general-purpose", platform="claude", extra_env={"CLAUDE_CONFIG_DIR": other})
+        self.assertTrue(self.denied(out))
 
     def test_roster(self):
         out = run("agent-roster.py", {"hook_event_name": "SessionStart"}, home=self.home)
@@ -140,13 +147,15 @@ class TestBuild(unittest.TestCase):
                 if "\ntools:" in front:
                     for tool in web_tools:
                         self.assertIn(tool, front, f"{d}/{name}")
-        self.assertIn(preamble, slurp(os.path.join(ROOT, "claude", "CLAUDE.md")))
+        for rule in (os.path.join("claude", "CLAUDE.md"), os.path.join("rules", "AGENTS.md")):
+            self.assertIn(preamble, slurp(os.path.join(ROOT, rule)), rule)
 
 
 class TestInstall(ClaudeHome):
-    def install(self, *args):
+    def install(self, *args, **extra_env):
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"}
         p = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "install.py"), "claude", *args],
-                           capture_output=True, text=True, env={**os.environ, "HOME": self.home})
+                           capture_output=True, text=True, env={**env, "HOME": self.home, **extra_env})
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         return p.stdout
 
@@ -188,6 +197,22 @@ class TestInstall(ClaudeHome):
         md = slurp(self.path("CLAUDE.md"))
         self.assertNotIn("agent-router", md)
         self.assertIn("also keep", md)
+
+    def check_config_dir(self, name):
+        base = os.path.join(self.home, name)
+        self.assertTrue(os.path.exists(os.path.join(base, "agents", "debugger.md")))
+        self.assertIn(f"(~/{name}/agents/)", slurp(os.path.join(base, "CLAUDE.md")))
+        self.assertIn(os.path.join(base, "hooks", "agent-router"), slurp(os.path.join(base, "settings.json")))
+
+    def test_config_dirs(self):
+        self.install("--config-dir", "~/.claude", "~/.claude-work")
+        self.check_config_dir(".claude")
+        self.check_config_dir(".claude-work")
+
+    def test_config_dir_from_env(self):
+        self.install(CLAUDE_CONFIG_DIR=os.path.join(self.home, ".claude-env"))
+        self.check_config_dir(".claude-env")
+        self.assertFalse(os.path.exists(self.path("CLAUDE.md")))
 
     def test_force_replaces_with_backup(self):
         with open(self.path("agents", "debugger.md"), "a") as f:

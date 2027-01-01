@@ -69,13 +69,16 @@ def claude_agent(key, a):
     return f"{frontmatter(platform_fields(key, a, 'claude'))}\n{a['prompt']}\n"
 
 
-def agy_rule(agents):
+def agy_rule(preamble, agents):
     tiers = {}
     for key, a in agents.items():
         tiers.setdefault(a["agy"]["model"], []).append(platform_fields(key, a, "agy")["name"])
     tier_text = ", ".join(f"{'/'.join(n)} → {t}" for t, n in tiers.items())
     lines = [
         HEADER,
+        "## Web search first",
+        preamble,
+        "",
         "## Delegation",
         "Standing authorization: delegate work to my custom subagents with `invoke_subagent`. Pick the best fit by "
         f"`TypeName`, and set `Model` to that agent's tier (a hook enforces this): {tier_text}.",
@@ -133,7 +136,7 @@ def outputs():
     for k, a in agents.items():
         out[f"agents/{k}.md"] = agy_agent(k, a)
         out[f"claude/agents/{k}.md"] = claude_agent(k, a)
-    out["rules/AGENTS.md"] = agy_rule(agents)
+    out["rules/AGENTS.md"] = agy_rule(preamble, agents)
     out["claude/CLAUDE.md"] = claude_rule(preamble, agents)
     out["README.md"] = readme(agents)
     return out

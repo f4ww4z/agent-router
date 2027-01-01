@@ -38,7 +38,7 @@ def detect_platform(payload):
 def agent_dirs(platform):
     """Where each platform's agents live, in increasing priority."""
     if platform == "claude":
-        dirs = [os.path.join(os.path.expanduser("~"), ".claude", "agents")]
+        dirs = [os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude"), "agents")]
         project = os.environ.get("CLAUDE_PROJECT_DIR")
         if project:
             dirs.append(os.path.join(project, ".claude", "agents"))

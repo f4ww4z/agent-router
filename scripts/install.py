@@ -4,6 +4,10 @@
     python3 scripts/install.py claude [--force] [--dry-run]
     python3 scripts/install.py agy    [--dry-run]
     python3 scripts/install.py claude --uninstall
+    python3 scripts/install.py claude --config-dir ~/.claude ~/.claude-work
+
+The Claude Code config dir is --config-dir (one or more), else
+$CLAUDE_CONFIG_DIR, else ~/.claude. Paths below use the default.
 
 Claude Code install is idempotent and non-destructive:
   * agents   -> ~/.claude/agents/*.md (an existing file that differs is kept
@@ -25,16 +29,17 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOME = os.path.expanduser("~")
-CLAUDE = os.path.join(HOME, ".claude")
-HOOK_DIR = os.path.join(CLAUDE, "hooks", "agent-router")
 TAG = "agent-router"
 START, END = f"<!-- {TAG}:start -->", f"<!-- {TAG}:end -->"
 HOOK_FILES = ("common.py", "agent-roster.py", "enforce-agent.py")
 
 
 class Installer:
-    def __init__(self, dry_run):
+    def __init__(self, dry_run, config_dir=None):
         self.dry_run = dry_run
+        self.config_dir = os.path.abspath(os.path.expanduser(
+            config_dir or os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(HOME, ".claude")))
+        self.hook_dir = os.path.join(self.config_dir, "hooks", TAG)
 
     def say(self, msg):
         print(("[dry-run] " if self.dry_run else "") + msg)
@@ -63,8 +68,13 @@ def read(path, default=""):
         return default
 
 
-def hook_cmd(script):
-    return f'python3 "{os.path.join(HOOK_DIR, script)}" --platform claude'
+def tilde(path):
+    """Shorten a path under the home directory to ~/..."""
+    return "~" + path[len(HOME):] if path.startswith(HOME + os.sep) else path
+
+
+def hook_cmd(hook_dir, script):
+    return f'python3 "{os.path.join(hook_dir, script)}" --platform claude'
 
 
 def ours(entry):
@@ -80,7 +90,8 @@ def load_settings(path):
     return data
 
 
-def merge_hooks(settings, install):
+def merge_hooks(settings, hook_dir=None):
+    """Drop our hook entries, then add them back if hook_dir is given."""
     hooks = settings.setdefault("hooks", {})
     for event in ("SessionStart", "PreToolUse"):
         kept = [e for e in hooks.get(event, []) if not ours(e)]
@@ -88,12 +99,12 @@ def merge_hooks(settings, install):
             hooks[event] = kept
         else:
             hooks.pop(event, None)
-    if install:
+    if hook_dir:
         hooks.setdefault("SessionStart", []).append(
-            {"hooks": [{"type": "command", "command": hook_cmd("agent-roster.py"), "timeout": 10}]})
+            {"hooks": [{"type": "command", "command": hook_cmd(hook_dir, "agent-roster.py"), "timeout": 10}]})
         hooks.setdefault("PreToolUse", []).append(
             {"matcher": "Agent|Task",
-             "hooks": [{"type": "command", "command": hook_cmd("enforce-agent.py"), "timeout": 10}]})
+             "hooks": [{"type": "command", "command": hook_cmd(hook_dir, "enforce-agent.py"), "timeout": 10}]})
     if not hooks:
         settings.pop("hooks")
     return settings
@@ -115,7 +126,7 @@ def merge_rule(text, rule):
 def install_claude(inst, force):
     # Agents
     src_dir = os.path.join(ROOT, "claude", "agents")
-    dst_dir = os.path.join(CLAUDE, "agents")
+    dst_dir = os.path.join(inst.config_dir, "agents")
     skipped = []
     for name in sorted(os.listdir(src_dir)):
         src, dst = os.path.join(src_dir, name), os.path.join(dst_dir, name)
@@ -130,22 +141,23 @@ def install_claude(inst, force):
 
     # Hooks
     for name in HOOK_FILES:
-        inst.copy(os.path.join(ROOT, "hooks", name), os.path.join(HOOK_DIR, name))
+        inst.copy(os.path.join(ROOT, "hooks", name), os.path.join(inst.hook_dir, name))
 
     # settings.json
-    path = os.path.join(CLAUDE, "settings.json")
+    path = os.path.join(inst.config_dir, "settings.json")
     settings = load_settings(path)
     before = json.dumps(settings, sort_keys=True)
-    merge_hooks(settings, install=True)
+    merge_hooks(settings, inst.hook_dir)
     if json.dumps(settings, sort_keys=True) != before:
         if os.path.exists(path):
             inst.copy(path, path + ".bak")
         inst.write(path, json.dumps(settings, indent=2) + "\n")
 
     # CLAUDE.md rule
-    path = os.path.join(CLAUDE, "CLAUDE.md")
+    path = os.path.join(inst.config_dir, "CLAUDE.md")
     rule = read(os.path.join(ROOT, "claude", "CLAUDE.md"))
     rule = "\n".join(l for l in rule.splitlines() if not l.startswith("<!-- Generated"))
+    rule = rule.replace("~/.claude/agents/", tilde(inst.config_dir) + "/agents/")
     old = read(path)
     new = merge_rule(old, rule)
     if new != old:
@@ -155,27 +167,27 @@ def install_claude(inst, force):
         print("\nKept your existing (different) agent files; re-run with --force to replace them (backups are kept):")
         for p in skipped:
             print(f"  {p}")
-    print("\nClaude Code: done. Start a new session to load the hooks.")
+    print(f"\nClaude Code ({tilde(inst.config_dir)}): done. Start a new session to load the hooks.")
 
 
 def uninstall_claude(inst):
-    path = os.path.join(CLAUDE, "settings.json")
+    path = os.path.join(inst.config_dir, "settings.json")
     if os.path.exists(path):
         settings = load_settings(path)
         before = json.dumps(settings, sort_keys=True)
-        merge_hooks(settings, install=False)
+        merge_hooks(settings)
         if json.dumps(settings, sort_keys=True) != before:
             inst.write(path, json.dumps(settings, indent=2) + "\n")
-    path = os.path.join(CLAUDE, "CLAUDE.md")
+    path = os.path.join(inst.config_dir, "CLAUDE.md")
     old = read(path)
     new = merge_rule(old, "")
     if new != old:
         inst.write(path, new)
-    if os.path.isdir(HOOK_DIR):
-        inst.say(f"remove {HOOK_DIR}")
+    if os.path.isdir(inst.hook_dir):
+        inst.say(f"remove {inst.hook_dir}")
         if not inst.dry_run:
-            shutil.rmtree(HOOK_DIR)
-    print("\nRemoved hooks and the CLAUDE.md rule. Agent files in ~/.claude/agents were left in place.")
+            shutil.rmtree(inst.hook_dir)
+    print(f"\nRemoved hooks and the CLAUDE.md rule. Agent files in {tilde(inst.config_dir)}/agents were left in place.")
 
 
 def install_agy(inst):
@@ -203,14 +215,17 @@ def main():
     p.add_argument("--force", action="store_true", help="replace agent files that differ (backups kept)")
     p.add_argument("--dry-run", action="store_true", help="show what would change")
     p.add_argument("--uninstall", action="store_true", help="Claude Code only: remove hooks and rule")
+    p.add_argument("--config-dir", nargs="+", metavar="DIR",
+                   help="Claude Code config dir(s); default $CLAUDE_CONFIG_DIR or ~/.claude")
     a = p.parse_args()
     if sys.version_info < (3, 8):
         sys.exit("Python 3.8+ is required.")
-    inst = Installer(a.dry_run)
     if a.platform in ("claude", "all"):
-        uninstall_claude(inst) if a.uninstall else install_claude(inst, a.force)
+        for config_dir in a.config_dir or [None]:
+            inst = Installer(a.dry_run, config_dir)
+            uninstall_claude(inst) if a.uninstall else install_claude(inst, a.force)
     if a.platform in ("agy", "all") and not a.uninstall:
-        install_agy(inst)
+        install_agy(Installer(a.dry_run))
 
 
 if __name__ == "__main__":
