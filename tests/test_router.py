@@ -140,6 +140,7 @@ class TestBuild(unittest.TestCase):
                 if "\ntools:" in front:
                     for tool in web_tools:
                         self.assertIn(tool, front, f"{d}/{name}")
+        self.assertIn(preamble, slurp(os.path.join(ROOT, "claude", "CLAUDE.md")))
 
 
 class TestInstall(ClaudeHome):

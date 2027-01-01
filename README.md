@@ -17,7 +17,7 @@ Defines **6 specialized subagents**—each pinned to its own model tier and tool
 | `architect` | Design / trade-off questions | `pro` (Gemini 4 Argon) | `opus` / `high` | Read + web search |
 <!-- roster:end -->
 
-Every agent searches the web first: before starting a task it looks up current docs, known issues or established solutions. It skips this only when the answer can come solely from local files or command output. The instruction is the `preamble` key in [`agents.toml`](./agents.toml), which is prepended to every agent's prompt on both platforms.
+Every agent searches the web first: before starting a task it looks up current docs, known issues or established solutions. It skips this only when the answer can come solely from local files or command output. The instruction is the `preamble` key in [`agents.toml`](./agents.toml), which is prepended to every agent's prompt on both platforms. It is also written to `claude/CLAUDE.md`, so the main Claude Code session searches first too.
 
 ## How It Works
 

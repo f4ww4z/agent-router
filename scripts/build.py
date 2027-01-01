@@ -27,7 +27,7 @@ def load():
             if field not in a:
                 sys.exit(f"agents.toml: [{key}] is missing '{field}'")
         a["prompt"] = f"{preamble}\n\n{a['prompt']}"
-    return data
+    return preamble, data
 
 
 def yaml_scalar(v):
@@ -89,9 +89,12 @@ def agy_rule(agents):
     return "\n".join(lines) + "\n"
 
 
-def claude_rule(agents):
+def claude_rule(preamble, agents):
     lines = [
         HEADER,
+        "## Web search first",
+        preamble,
+        "",
         "## Delegation",
         "Standing authorization: spawn these custom agents (~/.claude/agents/) for delegated work. Every delegated "
         "task MUST use the most suitable one via `subagent_type`, because each agent is pinned to its own model and "
@@ -125,13 +128,13 @@ def readme(agents):
 
 
 def outputs():
-    agents = load()
+    preamble, agents = load()
     out = {}
     for k, a in agents.items():
         out[f"agents/{k}.md"] = agy_agent(k, a)
         out[f"claude/agents/{k}.md"] = claude_agent(k, a)
     out["rules/AGENTS.md"] = agy_rule(agents)
-    out["claude/CLAUDE.md"] = claude_rule(agents)
+    out["claude/CLAUDE.md"] = claude_rule(preamble, agents)
     out["README.md"] = readme(agents)
     return out
 
